@@ -25,7 +25,9 @@ export function leerEntero(texto: string): number | null {
 }
 
 // Fecha de hoy en Mérida como AAAA-MM-DD, sin importar la zona de la PC.
-export const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(new Date());
+const dia = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA });
+export const hoy = () => dia.format(new Date());
+export const diaDe = (iso: string) => dia.format(new Date(iso));
 export function sumarDias(dia: string, n: number): string {
   const d = new Date(`${dia}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);

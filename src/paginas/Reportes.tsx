@@ -1,11 +1,13 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Encabezado } from '../componentes/Marco';
 import { Aviso, Duda, NombreProducto } from '../componentes/ui';
 import { descargarCsv } from '../lib/csv';
 import { diaCorto, dinero, entero, fecha, hoy, sumarDias } from '../lib/formato';
 import { useConsulta } from '../lib/ganchos';
 import { listarTurnos, type Turno } from '../servicios/caja';
-import { masVendidos, ventasPorDia, type Dia } from '../servicios/reportes';
+import { useAjustes } from '../servicios/ajustes';
+import { masVendidos, productosPorRevisar, ventasPorDia, type Dia, type PorRevisar } from '../servicios/reportes';
 import { Cerrar } from './Caja';
 
 const PERIODOS: [string, string][] = [['hoy', 'Hoy'], ['7', 'Últimos 7 días'], ['mes', 'Este mes'], ['anterior', 'Mes anterior'], ['fechas', 'Elegir fechas']];
@@ -75,6 +77,7 @@ export default function Reportes() {
               <p><b>Margen bruto:</b> qué parte de cada venta es utilidad. Con 40%, de cada $100 quedan $40.</p>
             </Duda>
             <dl className="cifras">{cifras.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
+            {suma('utilidad') < 0 && <Aviso>En este periodo se perdió dinero: lo vendido costó más de lo que se cobró.</Aviso>}
             {barras.length > 1 && (
               <div className="grupo">
                 <h2>Ventas por {d.porDia.length <= 31 ? 'día' : 'mes'}</h2>
@@ -106,6 +109,7 @@ export default function Reportes() {
             </div>
           </>
         )}
+        <Revisar />
         <div className="grupo">
           <h2>Turnos de caja recientes</h2>
           <Aviso>{turnos.error}</Aviso>
@@ -128,5 +132,42 @@ export default function Reportes() {
       </section>
       {cerrando && <Cerrar turno={cerrando} cancelar={() => setCerrando(null)} alCerrar={() => { setCerrando(null); turnos.recargar(); }} />}
     </>
+  );
+}
+
+function Revisar() {
+  const { datos, error } = useConsulta(productosPorRevisar, []);
+  const { margen_minimo, dias_sin_venta } = useAjustes();
+  const grupos: [PorRevisar['tipo'], string, string, (p: PorRevisar) => string][] = [
+    ['perdida', 'Se venden sin ganancia o con pérdida', 'Sube el precio o consigue mejor costo.', (p) => `Cuesta ${dinero(p.costo)}, se vende en ${dinero(p.precio)}`],
+    ['margen', `Dejan menos del ${margen_minimo}%`, 'Revisa si todavía conviene ese precio.', (p) => `Quedan ${dinero(p.precio - p.costo)} de ${dinero(p.precio)}`],
+    ['sin_costo', 'No tienen costo registrado', 'La utilidad real es menor a la que se ve en este reporte. Registra su costo con la próxima compra en Inventario.', (p) => `Se vende en ${dinero(p.precio)}, ${entero(p.existencia)} piezas`],
+    ['parado', `Sin ventas en ${dias_sin_venta} días`, 'Es dinero detenido. Considera una oferta o no volver a surtirlos.', (p) => `${entero(p.existencia)} piezas${p.costo ? `, ${dinero(p.existencia * p.costo)} invertidos` : ''}`],
+  ];
+  return (
+    <div className="grupo">
+      <h2>Por revisar</h2>
+      <Aviso>{error}</Aviso>
+      {datos?.length === 0 && <p className="tenue">Todo en orden: ningún producto necesita revisión.</p>}
+      {datos && grupos.map(([tipo, titulo, consejo, detalle]) => {
+        const filas = datos.filter((d) => d.tipo === tipo);
+        if (!filas.length) return null;
+        return (
+          <details key={tipo} className="revision">
+            <summary><b className={tipo === 'perdida' ? 'rojo' : ''}>{entero(filas[0].total)}</b> {titulo}</summary>
+            <p className="tenue">{consejo}</p>
+            <div className="lista">
+              {filas.map((p) => (
+                <div className="renglon" key={p.id}>
+                  <span><NombreProducto p={p} /><small>{detalle(p)}</small></span>
+                  <Link className="enlace" to={`/productos/${p.id}`} aria-label={`Revisar ${p.nombre} ${p.variante}`}>Revisar</Link>
+                </div>
+              ))}
+            </div>
+            {filas[0].total > filas.length && <small className="tenue">Se muestran los primeros {filas.length}.</small>}
+          </details>
+        );
+      })}
+    </div>
   );
 }

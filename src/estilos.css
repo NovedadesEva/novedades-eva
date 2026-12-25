@@ -189,3 +189,12 @@ dialog.ancho { width: min(620px, calc(100vw - 32px)); }
   .duda { width: 32px; height: 32px; font-size: 15px; }
   .con-duda { min-height: 32px; }
 }
+
+/* Avisos de ganancia y productos por revisar */
+.aviso.revisar { flex-direction: column; align-items: stretch; } .aviso.revisar ul { padding-left: 18px; display: grid; gap: 6px; }
+.formulario.avisos { max-width: 520px; }
+.revision { border: 1px solid var(--linea); border-radius: 5px; padding: 0 14px; max-width: 760px; }
+.revision summary { cursor: pointer; padding: 12px 0; } .revision summary b { margin-right: 4px; }
+.revision[open] { padding-bottom: 12px; }
+td small.bloque { max-width: 46ch; margin-top: 3px; } td small .enlace { padding: 0; font-size: inherit; }
+.renglon > span:only-child { text-align: left; }

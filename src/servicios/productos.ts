@@ -45,6 +45,12 @@ export function porNombre(texto: string, limite = 8): Promise<Producto[]> {
   return pedir<Producto[]>(q.order('nombre').order('variante').limit(limite));
 }
 
+// Otro producto activo con el mismo nombre y los mismos datos.
+export async function buscarIgual(nombre: string, variante: string, menos?: string): Promise<Producto | null> {
+  const filas = await pedir<Producto[]>(supabase.from('productos').select(CAMPOS).eq('activo', true).eq('busqueda', sinAcentos(`${nombre} ${variante}`)).limit(2));
+  return filas.find((p) => p.id !== menos) ?? null;
+}
+
 export const porId = (id: string) => pedir<Producto>(supabase.from('productos').select(CAMPOS).eq('id', id).single());
 export const porIds = (ids: string[]) => pedir<Producto[]>(supabase.from('productos').select(CAMPOS).in('id', ids));
 

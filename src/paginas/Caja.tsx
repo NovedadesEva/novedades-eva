@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BuscadorEscaner, type Escaner } from '../componentes/BuscadorEscaner';
 import { Encabezado } from '../componentes/Marco';
 import { Aviso, Campo, Dialogo, NombreProducto, Pendiente, Renglon } from '../componentes/ui';
-import { centavos, dinero, fecha, leerDinero, leerEntero, sumar } from '../lib/formato';
+import { centavos, diaDe, dinero, fecha, hoy, leerDinero, leerEntero, sumar } from '../lib/formato';
 import { useConsulta, useGuardado, useOperacion } from '../lib/ganchos';
 import { usePerfil } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
@@ -13,7 +13,7 @@ import {
 import { porCodigo, porIds, porNombre, type Producto } from '../servicios/productos';
 
 const PAGOS: [FormaPago, string][] = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia']];
-interface Linea { id: string; codigo: string; nombre: string; variante: string; precio: number; existencia: number; cantidad: number }
+interface Linea { id: string; codigo: string; nombre: string; variante: string; precio: number; existencia: number; cantidad: number; revisarPrecio?: boolean }
 
 export default function Caja() {
   const perfil = usePerfil();
@@ -86,12 +86,18 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
   const cambio = pago === null ? null : (centavos(pago) - centavos(total)) / 100;
   const sinExistencia = lineas.some((l) => l.cantidad > l.existencia);
 
+  // El cliente puede ver esta pantalla: aquí no se habla de costos ni de pérdidas.
+  const conPrecioDudoso = lineas.filter((l) => l.revisarPrecio);
+  // El billete más grande es de $1,000: con un cambio así, algo se tecleó de más.
+  const cambioRaro = forma === 'efectivo' && lineas.length > 0 && cambio !== null && cambio >= 1000;
+  const deOtroDia = diaDe(turno.abierto_en) !== hoy();
+
   function agregar(p: Producto) {
     if (enCobro.current) return;
     setUltima(null);
     venta.setError('');
     setLineas((ls) => {
-      const datos = { id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia };
+      const datos = { id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia, revisarPrecio: p.precio <= p.costo || p.precio === 0 };
       return ls.some((l) => l.id === p.id)
         ? ls.map((l) => (l.id === p.id ? { ...datos, cantidad: l.cantidad + 1 } : l))
         : [{ ...datos, cantidad: 1 }, ...ls];
@@ -120,7 +126,7 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
       const actuales = new Map((await porIds(lineas.map((l) => l.id))).map((p) => [p.id, p]));
       setLineas((ls) => ls.flatMap((l) => {
         const p = actuales.get(l.id);
-        return p?.activo ? [{ ...l, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia }] : [];
+        return p?.activo ? [{ ...l, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia, revisarPrecio: p.precio <= p.costo || p.precio === 0 }] : [];
       }));
     } catch { /* El aviso de la venta ya explica el problema. */ }
   }
@@ -159,6 +165,8 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
           {venta.pendiente
             ? <Pendiente que="la venta" ocupado={venta.ocupado} error={venta.error} reintentar={async () => { const r = await venta.reintentar(); if (r) terminar(r); }} />
             : <Aviso>{venta.error}</Aviso>}
+          {deOtroDia && <Aviso tipo="nota">Este turno se abrió el {fecha(turno.abierto_en)}. Ciérralo y abre uno nuevo para no mezclar el dinero de dos días.</Aviso>}
+          {conPrecioDudoso.length > 0 && <Aviso tipo="nota">Confirma el precio de {conPrecioDudoso.map((l) => l.nombre).join(', ')} con el encargado antes de cobrar.</Aviso>}
           {ultima && (
             <div className="aviso bien venta-lista" role="status">
               <strong>Venta {ultima.folio} registrada por {dinero(ultima.total)}</strong>
@@ -203,6 +211,7 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
               <>
                 <Campo etiqueta="Efectivo recibido" className="grande num" inputMode="decimal" autoComplete="off" disabled={bloqueado} value={recibido}
                   onChange={(e) => { setRecibido(e.target.value); venta.setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') enterEnEfectivo(); }} />
+                {cambioRaro && <Aviso tipo="nota">¿Recibiste {dinero(pago ?? 0)}? El cambio es muy alto; revisa la cantidad.</Aviso>}
                 {cambio !== null && lineas.length > 0 && <Renglon clase={cambio < 0 ? 'cambio rojo' : 'cambio'} a={cambio < 0 ? 'Falta' : 'Cambio'} b={dinero(Math.abs(cambio))} />}
               </>
             )}
@@ -272,6 +281,15 @@ export function Cerrar({ turno, cancelar, alCerrar }: { turno: Turno; cancelar: 
           </div>
           <Campo etiqueta="Efectivo contado" duda="Cuenta los billetes y monedas del cajón y escribe el total, incluido el efectivo inicial. No sumes tarjeta ni transferencia." className="grande num" inputMode="decimal" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
           {diferencia !== null && <Renglon clase={diferencia ? 'fuerte rojo' : 'fuerte'} a={nombre(diferencia)} b={dinero(Math.abs(diferencia))} />}
+          {r && diferencia !== null && diferencia !== 0 && (
+            <Aviso tipo="nota">
+              {diferencia > 0 && [r.tarjeta, r.transferencia, r.tarjeta + r.transferencia].some((x) => x > 0 && centavos(x) === centavos(diferencia))
+                ? 'Sobra justo lo que se cobró sin efectivo. Cuenta solo billetes y monedas.'
+                : r.fondo > 0 && centavos(-diferencia) === centavos(r.fondo)
+                  ? 'Falta justo el efectivo inicial. Inclúyelo en la cuenta.'
+                  : 'Vuelve a contar antes de cerrar. Revisa también si faltó registrar un retiro o un ingreso.'}
+            </Aviso>
+          )}
           <Aviso>{error}</Aviso>
           <button className="boton principal grande" disabled={ocupado}>{ocupado ? 'Cerrando…' : 'Cerrar turno'}</button>
         </form>

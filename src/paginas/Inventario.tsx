@@ -1,14 +1,17 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BuscadorEscaner } from '../componentes/BuscadorEscaner';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, Campo, NombreProducto, Pendiente, Renglon } from '../componentes/ui';
+import { Aviso, Campo, Dialogo, NombreProducto, Pendiente, Renglon } from '../componentes/ui';
+import { consejosCompra } from '../lib/avisos';
 import { dinero, entero, fecha, leerDinero, leerEntero, sumar } from '../lib/formato';
 import { useConsulta, useGuardado, useOperacion } from '../lib/ganchos';
 import { usePerfil } from '../lib/sesion';
 import { listarMovimientos, NOMBRE_TIPO, registrarMovimiento, type NuevoMovimiento, type Tipo } from '../servicios/inventario';
+import { useAjustes } from '../servicios/ajustes';
 import type { Producto } from '../servicios/productos';
 
-interface Linea { id: string; codigo: string; nombre: string; variante: string; hay: number; cantidad: string; costo: string }
+interface Linea { id: string; codigo: string; nombre: string; variante: string; hay: number; cantidad: string; costo: string; precio?: number; costoAnterior?: number }
 type Captura = 'compra' | 'merma' | 'ajuste';
 
 export default function Inventario() {
@@ -31,6 +34,8 @@ function Nuevo() {
   const [folio, setFolio] = useState('');
   const [obs, setObs] = useState('');
   const [bien, setBien] = useState('');
+  const [revisar, setRevisar] = useState(false);
+  const { margen_minimo: minimo } = useAjustes();
   const op = useOperacion<NuevoMovimiento, number>(`eva:inv-pendiente:${perfil.id}`, registrarMovimiento);
   const bloqueado = op.ocupado || !!op.pendiente;
 
@@ -40,7 +45,8 @@ function Nuevo() {
     const cambio = n === null ? null : tipo === 'ajuste' ? n - l.hay : tipo === 'merma' ? -n : n;
     const costo = leerDinero(l.costo);
     const mal = cambio === null || (tipo !== 'ajuste' && cambio === 0) || l.hay + cambio < 0 || (tipo === 'compra' && costo === null);
-    return { ...l, cambio, costoN: costo ?? 0, final: cambio === null ? null : l.hay + cambio, mal };
+    const consejos = tipo === 'compra' && n && costo !== null ? consejosCompra({ cantidad: n, costo, precio: l.precio ?? 0, costoAnterior: l.costoAnterior ?? 0 }, minimo) : [];
+    return { ...l, consejos, cambio, costoN: costo ?? 0, final: cambio === null ? null : l.hay + cambio, mal };
   });
   const aMandar = calculadas.filter((l) => l.cambio);
   const piezas = calculadas.reduce((a, l) => a + (l.cambio ?? 0), 0);
@@ -54,9 +60,9 @@ function Nuevo() {
       const previa = ls.find((l) => l.id === p.id);
       if (previa) {
         const n = leerEntero(previa.cantidad) ?? 0;
-        return ls.map((l) => (l.id === p.id ? { ...l, hay: p.existencia, cantidad: String(n + 1) } : l));
+        return ls.map((l) => (l.id === p.id ? { ...l, hay: p.existencia, precio: p.precio, costoAnterior: p.costo, cantidad: String(n + 1) } : l));
       }
-      return [{ id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, hay: p.existencia, cantidad: '1', costo: p.costo ? p.costo.toFixed(2) : '' }, ...ls];
+      return [{ id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, hay: p.existencia, cantidad: '1', costo: p.costo ? p.costo.toFixed(2) : '', precio: p.precio, costoAnterior: p.costo }, ...ls];
     });
   }
   const poner = (id: string, campo: 'cantidad' | 'costo', v: string) => {
@@ -70,11 +76,13 @@ function Nuevo() {
     setObs('');
     setBien('Movimiento registrado. Las existencias están al día.');
   }
-  async function guardar() {
+  async function guardar(confirmado: boolean) {
     setBien('');
+    setRevisar(false);
     if (calculadas.some((l) => l.mal)) return op.setError('Revisa los renglones marcados en rojo.');
     if (!aMandar.length) return op.setError('No hay cambios que registrar.');
     if (tipo !== 'compra' && !obs.trim()) return op.setError('Escribe el motivo en observaciones.');
+    if (!confirmado && calculadas.some((l) => l.consejos.some((c) => c.grave))) return setRevisar(true);
     const res = await op.ejecutar({
       id: crypto.randomUUID(), tipo, proveedor: tipo === 'compra' ? proveedor.trim() : '',
       nota: [tipo === 'compra' && folio.trim() && `Folio ${folio.trim()}`, obs.trim()].filter(Boolean).join('. '),
@@ -97,7 +105,12 @@ function Nuevo() {
               <tbody>
                 {calculadas.map((l) => (
                   <tr key={l.id}>
-                    <td>{l.codigo}</td><td><NombreProducto p={l} /></td><td className="num">{entero(l.hay)}</td>
+                    <td>{l.codigo}</td><td><NombreProducto p={l} />{l.consejos.map((c) => (
+                      <small key={c.texto} className={`bloque ${c.grave ? 'rojo' : 'ambar'}`}>{c.texto}{' '}
+                        {c.corregirA !== undefined && <button type="button" className="enlace" disabled={bloqueado} onClick={() => poner(l.id, 'costo', c.corregirA!.toFixed(2))}>Usar {dinero(c.corregirA)}</button>}
+                        {c.revisarPrecio && <Link className="enlace" to={`/productos/${l.id}`}>Cambiar precio</Link>}
+                      </small>
+                    ))}</td><td className="num">{entero(l.hay)}</td>
                     <td><input className="corto" inputMode="numeric" aria-label={`Cantidad de ${l.nombre} ${l.variante}`} disabled={bloqueado} value={l.cantidad} onChange={(e) => poner(l.id, 'cantidad', e.target.value)} /></td>
                     {tipo === 'compra' && <td><input className="corto" inputMode="decimal" aria-label={`Costo de ${l.nombre} ${l.variante}`} aria-invalid={leerDinero(l.costo) === null} disabled={bloqueado} value={l.costo} onChange={(e) => poner(l.id, 'costo', e.target.value)} /></td>}
                     <td className="num"><b className={l.mal ? 'rojo' : ''}>{l.final === null ? 'Revisar' : l.final < 0 ? 'Insuficiente' : entero(l.final)}</b></td>
@@ -129,9 +142,22 @@ function Nuevo() {
         <div className="grupo">
           <Renglon a="Piezas" b={`${piezas > 0 ? '+' : ''}${entero(piezas).replace('-', '−')}`} />
           {tipo !== 'ajuste' && <Renglon clase="fuerte" a={tipo === 'compra' ? 'Costo total' : 'Costo perdido'} b={dinero(total)} />}
-          <button className="boton principal grande" disabled={bloqueado || !lineas.length} onClick={guardar}>{op.ocupado ? 'Registrando…' : 'Registrar movimiento'}</button>
+          <button className="boton principal grande" disabled={bloqueado || !lineas.length} onClick={() => guardar(false)}>{op.ocupado ? 'Registrando…' : 'Registrar movimiento'}</button>
         </div>
       </aside>
+      {revisar && (
+        <Dialogo titulo="Revisa antes de registrar" cerrar={() => setRevisar(false)} ancho>
+          <div className="lista">
+            {calculadas.flatMap((l) => l.consejos.filter((c) => c.grave).map((c) => (
+              <div className="renglon" key={l.id + c.texto}><span><NombreProducto p={l} /><small>{c.texto}</small></span></div>
+            )))}
+          </div>
+          <div className="acciones">
+            <button className="boton principal grande" onClick={() => setRevisar(false)}>Volver a revisar</button>
+            <button className="boton grande" onClick={() => guardar(true)}>Está bien, registrar así</button>
+          </div>
+        </Dialogo>
+      )}
     </div>
   );
 }

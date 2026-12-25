@@ -122,6 +122,14 @@ El navegador no puede escribir existencias, costos ni ventas. Solo llama a estas
 - Las devoluciones regresan el dinero por la misma forma de pago y restan el día en que ocurren.
 - Utilidad bruta = ventas netas menos costo. No incluye renta, sueldos ni mermas.
 
+### Avisos
+Ninguno impide trabajar. Los límites se cambian en Administración > Avisos.
+- **Producto:** pérdida, sin ganancia, margen bajo con precio sugerido, cambio brusco de precio y producto repetido.
+- **Compra:** costo que deja sin ganancia, costo que subió más de 20%, total capturado como costo por pieza y cantidades enormes.
+- **Caja:** precio por confirmar, cambio de $1,000 o más y turno de otro día. No muestra costos, porque el cliente puede ver la pantalla.
+- **Corte:** pistas cuando la diferencia coincide con lo cobrado sin efectivo o con el efectivo inicial.
+- **Reportes > Por revisar:** pérdidas, margen bajo, productos sin costo y productos parados.
+
 ### Devoluciones
 En Caja > Ventas y devoluciones se ve cada venta con su número. Se busca por número, por nombre o escaneando el producto.
 
@@ -138,7 +146,7 @@ En Caja > Ventas y devoluciones se ve cada venta con su número. Se busca por n�
 | Imprimir etiquetas | Sí | Sí |
 | Vender, devolver y registrar compras | Sí | Sí |
 | Abrir y cerrar turno | El propio | Todos |
-| Mermas, ajustes y reportes | No | Sí |
+| Mermas, ajustes, reportes y límites de avisos | No | Sí |
 | Dar de baja o reactivar | No | Sí |
 | Categorías y usuarios | No | Sí |
 

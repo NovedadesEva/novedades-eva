@@ -4,6 +4,7 @@ import { Etiqueta } from '../componentes/Etiqueta';
 import { FormProducto, VACIO, type Entrega } from '../componentes/FormProducto';
 import { Encabezado } from '../componentes/Marco';
 import { Aviso, Renglon } from '../componentes/ui';
+import { margen } from '../lib/avisos';
 import { dinero, fecha } from '../lib/formato';
 import { useConsulta } from '../lib/ganchos';
 import { useSesion } from '../lib/sesion';
@@ -56,7 +57,7 @@ export default function ProductoEditar() {
         <section className="contenido">
           {!p.activo && <Aviso tipo="nota">Este producto está dado de baja.</Aviso>}
           <Aviso tipo="bien">{bien}</Aviso>
-          <FormProducto key={`${p.id}-${p.foto_key}`} foto={urlFoto(p)} alta={false} costo={p.costo} ocupado={ocupado} error={error} guardar={guardar}
+          <FormProducto key={`${p.id}-${p.foto_key}`} foto={urlFoto(p)} alta={false} actual={p} ocupado={ocupado} error={error} guardar={guardar}
             inicio={{ ...VACIO, nombre: p.nombre, detalles: datosDe(p), descripcion: p.descripcion, precio: p.precio.toFixed(2), categoria: String(p.categoria_id ?? ''), minima: String(p.existencia_minima), fabricante: p.codigo_fabricante ?? '' }}>
             {esAdmin && <button type="button" className="boton grande" disabled={ocupado} onClick={cambiarEstado}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button>}
           </FormProducto>
@@ -68,7 +69,7 @@ export default function ProductoEditar() {
               <Renglon a="Código" b={p.codigo} />
               <Renglon a="Existencia" b={`${p.existencia} piezas`} clase={p.existencia_baja ? 'rojo' : ''} />
               <Renglon a="Costo promedio" b={dinero(p.costo)} />
-              {p.precio < p.costo && <Aviso tipo="nota">El precio de venta es menor que el costo.</Aviso>}
+              {p.costo > 0 && <Renglon a="Queda por pieza" b={`${dinero(p.precio - p.costo)}, ${margen(p.precio, p.costo).toFixed(0)}%`} clase={p.precio <= p.costo ? 'rojo' : ''} />}
             </div>
           </div>
           <div className="grupo">

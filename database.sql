@@ -724,6 +724,73 @@ notify pgrst, 'reload schema';
 commit;
 -- ============ FIN ACTUALIZACIÓN 2 ============
 
+-- ============ ACTUALIZACIÓN 3 (25 dic 2026) ============
+-- Avisos de ganancia y productos por revisar. Se puede repetir sin daño.
+begin;
+
+-- Una sola fila con los límites de los avisos.
+create table if not exists public.ajustes (
+  id            boolean primary key default true check (id),
+  margen_minimo integer not null default 15 check (margen_minimo between 0 and 90),
+  dias_sin_venta integer not null default 60 check (dias_sin_venta between 7 and 365)
+);
+insert into public.ajustes default values on conflict do nothing;
+
+alter table public.ajustes enable row level security;
+revoke all on public.ajustes from anon, authenticated;
+grant select, update (margen_minimo, dias_sin_venta) on public.ajustes to authenticated;
+drop policy if exists ajustes_ver on public.ajustes;
+create policy ajustes_ver on public.ajustes for select to authenticated
+  using ((select privado.es_activo()));
+drop policy if exists ajustes_editar on public.ajustes;
+create policy ajustes_editar on public.ajustes for update to authenticated
+  using ((select privado.es_admin())) with check ((select privado.es_admin()));
+
+-- Hasta 20 productos por tipo de problema; "total" dice cuántos hay en realidad.
+create or replace function public.productos_por_revisar()
+returns table (tipo text, total bigint, id uuid, codigo text, nombre text, variante text,
+               precio numeric, costo numeric, existencia integer)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not privado.es_admin() then
+    raise exception 'No autorizado' using errcode = '42501';
+  end if;
+  return query
+  with a as (select * from public.ajustes), marcados as (
+    select case
+             when p.costo = 0 and (p.existencia > 0
+                  or exists (select 1 from public.venta_detalle d where d.producto_id = p.id)) then 'sin_costo'
+             when p.costo > 0 and p.precio <= p.costo then 'perdida'
+             when p.costo > 0 and (p.precio - p.costo) * 100 < a.margen_minimo * p.precio then 'margen'
+           end as t, p.*
+      from public.productos p, a where p.activo
+    union all
+    select 'parado', p.* from public.productos p, a
+     where p.activo and p.existencia > 0
+       and p.creado_en < now() - make_interval(days => a.dias_sin_venta)
+       and not exists (
+         select 1 from public.venta_detalle d join public.ventas v on v.id = d.venta_id
+          where d.producto_id = p.id and v.creado_en >= now() - make_interval(days => a.dias_sin_venta))
+  ), numerados as (
+    select m.*, count(*) over (partition by m.t) as n,
+           row_number() over (partition by m.t order by
+             case when m.t = 'margen' then (m.precio - m.costo) / nullif(m.precio, 0) end,
+             case when m.t = 'perdida' then m.precio - m.costo end,
+             m.existencia * greatest(m.costo, m.precio) desc, m.codigo) as orden
+      from marcados m where m.t is not null
+  )
+  select x.t, x.n, x.id, x.codigo, x.nombre, x.variante, x.precio, x.costo, x.existencia
+    from numerados x where x.orden <= 20 order by x.t, x.orden;
+end;
+$$;
+revoke all on function public.productos_por_revisar() from public, anon;
+grant execute on function public.productos_por_revisar() to authenticated;
+
+notify pgrst, 'reload schema';
+
+commit;
+-- ============ FIN ACTUALIZACIÓN 3 ============
+
 -- ============ PRIMER ADMIN ============
 -- 1) Crea el usuario en Authentication > Users.
 -- 2) Cambia el correo y ejecuta esto aparte:

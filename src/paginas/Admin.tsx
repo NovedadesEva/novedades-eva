@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Encabezado } from '../componentes/Marco';
 import { Aviso, Campo, Dialogo, Duda } from '../componentes/ui';
+import { leerEntero } from '../lib/formato';
 import { useConsulta } from '../lib/ganchos';
 import { usePerfil, type Perfil } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
 import { cambiarCategoria, crearCategoria, DATOS_COMUNES, listarCategorias, MAX_DATOS, mismoDato, type Categoria } from '../servicios/categorias';
+import { guardarAjustes, leerAjustes, type Ajustes } from '../servicios/ajustes';
 import { cambiarUsuario, listarUsuarios } from '../servicios/usuarios';
 
 export default function Admin() {
@@ -79,6 +81,7 @@ export default function Admin() {
             ))}</tbody>
           </table>{categorias.datos?.length === 0 && <p className="vacio">Agrega la primera categoría.</p>}</div>
         </div>
+        <Avisos />
       </section>
       {editando && (
         <DatosCategoria categoria={editando} ocupado={ocupado} error={error} cerrar={() => setEditando(null)}
@@ -122,5 +125,51 @@ function DatosCategoria({ categoria, ocupado, error, cerrar, guardar }: {
       <Aviso>{error}</Aviso>
       <button className="boton principal grande" disabled={ocupado} onClick={() => guardar(campos)}>{ocupado ? 'Guardando…' : 'Guardar'}</button>
     </Dialogo>
+  );
+}
+
+function Avisos() {
+  const { datos, error } = useConsulta(leerAjustes, []);
+  return (
+    <div className="grupo">
+      <Duda sobre="Avisos" rotulo={<h2>Avisos</h2>}>El sistema avisa cuando un precio deja poca ganancia o un producto no se vende. Nunca impide guardar ni cobrar; solo pide revisar.</Duda>
+      <Aviso>{error}</Aviso>
+      {datos && <FormAvisos inicio={datos} />}
+    </div>
+  );
+}
+
+function FormAvisos({ inicio }: { inicio: Ajustes }) {
+  const [margen, setMargen] = useState(String(inicio.margen_minimo));
+  const [dias, setDias] = useState(String(inicio.dias_sin_venta));
+  const [estado, setEstado] = useState<{ bien: boolean; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    const m = leerEntero(margen);
+    const d = leerEntero(dias);
+    if (m === null || m > 90) return setEstado({ bien: false, texto: 'La ganancia mínima va de 0 a 90.' });
+    if (d === null || d < 7 || d > 365) return setEstado({ bien: false, texto: 'Los días sin venta van de 7 a 365.' });
+    setOcupado(true);
+    try {
+      await guardarAjustes({ margen_minimo: m, dias_sin_venta: d });
+      setEstado({ bien: true, texto: 'Avisos guardados.' });
+    } catch (x) {
+      setEstado({ bien: false, texto: mensaje(x) });
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <form className="formulario avisos" onSubmit={guardar}>
+      <div className="dos">
+        <Campo etiqueta="Ganancia mínima (%)" inputMode="numeric" value={margen} onChange={(e) => { setMargen(e.target.value); setEstado(null); }}
+          duda="Avisa si de cada venta queda menos de este porcentaje. Con 15, un producto de $100 debe dejar al menos $15. Con 0, solo avisa cuando no hay ganancia o hay pérdida." />
+        <Campo etiqueta="Días sin venta" inputMode="numeric" value={dias} onChange={(e) => { setDias(e.target.value); setEstado(null); }}
+          duda="Un producto con existencia que no se vende en estos días aparece en Reportes, en Por revisar." />
+      </div>
+      {estado && <Aviso tipo={estado.bien ? 'bien' : 'error'}>{estado.texto}</Aviso>}
+      <button className="boton principal izquierda" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar avisos'}</button>
+    </form>
   );
 }
