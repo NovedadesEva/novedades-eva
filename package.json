@@ -1,0 +1,32 @@
+{
+  "name": "novedades-eva",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "predev": "vite build",
+    "dev": "concurrently -k -n web,fotos \"vite\" \"wrangler dev --port 8787\"",
+    "build": "tsc --noEmit && vite build",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans": "^6.0.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "jsbarcode": "^3.12.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^9.2.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  }
+}
