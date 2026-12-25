@@ -166,3 +166,26 @@ dialog::backdrop { background: #12292b99; }
   .hoja .etiqueta { border: 0; max-width: none; break-after: page; }
   .hoja .etiqueta:last-child { break-after: auto; }
 }
+
+/* Ayudas, datos por categoría y lista de ventas */
+.con-duda { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.con-duda .enlace { margin-left: auto; padding: 0 2px; font-size: 13px; }
+.duda { flex: none; width: 24px; height: 24px; border: 1px solid var(--borde); border-radius: 50%; background: #fff; color: var(--acento); font-size: 13px; font-weight: 600; line-height: 1; padding: 0; }
+.duda { cursor: help; }
+.duda:hover, .duda[aria-describedby] { background: var(--acento); border-color: var(--acento); color: #fff; }
+.explicacion { position: fixed; z-index: 20; width: max-content; max-width: min(340px, calc(100vw - 16px)); background: var(--lateral); color: #fff; border-radius: 5px; padding: 10px 14px; font-size: 14px; font-weight: 400; line-height: 1.45; text-align: left; box-shadow: 0 6px 20px #0003; }
+.explicacion p + p { margin-top: 6px; }
+.formulario .dos { align-items: start; }
+.datos { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--linea); border-radius: 5px; padding: 12px 14px 14px; }
+.izquierda { align-self: flex-start; }
+.casillas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
+dialog.ancho { width: min(620px, calc(100vw - 32px)); }
+.ventas > button { display: flex; justify-content: space-between; gap: 16px; border: 0; border-bottom: 1px solid var(--linea); background: none; padding: 10px 6px; text-align: left; }
+.ventas > button:hover { background: var(--fondo); }
+.ventas > button small { display: block; color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ventas > button > span:last-child { flex: none; text-align: right; }
+.ventas[aria-busy='true'] { opacity: .6; }
+@media (max-width: 760px) {
+  .duda { width: 32px; height: 32px; font-size: 15px; }
+  .con-duda { min-height: 32px; }
+}

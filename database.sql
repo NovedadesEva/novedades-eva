@@ -699,6 +699,31 @@ notify pgrst, 'reload schema';
 commit;
 -- ============ FIN ACTUALIZACIÓN 1 ============
 
+-- ============ ACTUALIZACIÓN 2 (25 dic 2026) ============
+-- Datos por categoría (color, talla, aroma...). Se puede repetir sin daño.
+begin;
+
+-- Qué datos suele llevar cada categoría. Son sugerencias, nunca obligatorios.
+alter table public.categorias
+  add column if not exists campos text[] not null default '{}'
+    check (cardinality(campos) <= 8);
+
+-- [{"nombre": "Color", "valor": "Negro"}, ...]. "variante" guarda los valores juntos: "Negro, M".
+alter table public.productos
+  add column if not exists detalles jsonb not null default '[]'
+    check (jsonb_typeof(detalles) = 'array' and pg_column_size(detalles) < 4000);
+
+alter table public.productos drop constraint if exists productos_variante_check;
+alter table public.productos add constraint productos_variante_check check (length(variante) <= 120);
+
+grant insert (campos), update (campos) on public.categorias to authenticated;
+grant insert (detalles), update (detalles) on public.productos to authenticated;
+
+notify pgrst, 'reload schema';
+
+commit;
+-- ============ FIN ACTUALIZACIÓN 2 ============
+
 -- ============ PRIMER ADMIN ============
 -- 1) Crea el usuario en Authentication > Users.
 -- 2) Cambia el correo y ejecuta esto aparte:

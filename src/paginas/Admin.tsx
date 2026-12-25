@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, Campo } from '../componentes/ui';
+import { Aviso, Campo, Dialogo, Duda } from '../componentes/ui';
 import { useConsulta } from '../lib/ganchos';
 import { usePerfil, type Perfil } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
-import { cambiarCategoria, crearCategoria, listarCategorias } from '../servicios/categorias';
+import { cambiarCategoria, crearCategoria, DATOS_COMUNES, listarCategorias, MAX_DATOS, mismoDato, type Categoria } from '../servicios/categorias';
 import { cambiarUsuario, listarUsuarios } from '../servicios/usuarios';
 
 export default function Admin() {
@@ -14,6 +14,7 @@ export default function Admin() {
   const [nueva, setNueva] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [editando, setEditando] = useState<Categoria | null>(null);
 
   async function correr(fn: () => Promise<unknown>, despues: () => void): Promise<boolean> {
     setOcupado(true);
@@ -31,7 +32,7 @@ export default function Admin() {
   }
   async function agregar(e: FormEvent) {
     e.preventDefault();
-    if (nueva.trim() && (await correr(() => crearCategoria(nueva.trim()), categorias.recargar))) setNueva('');
+    if (nueva.trim() && (await correr(async () => setEditando(await crearCategoria(nueva.trim())), categorias.recargar))) setNueva('');
   }
   const usuario = (u: Perfil, datos: Partial<Perfil>) => correr(() => cambiarUsuario(u.id, datos), usuarios.recargar);
   // Se guarda al salir del campo, solo si cambió.
@@ -61,16 +62,17 @@ export default function Admin() {
           </table></div>
         </div>
         <div className="grupo">
-          <h2>Categorías</h2>
+          <Duda sobre="Categorías" rotulo={<h2>Categorías</h2>}>Cada categoría sugiere qué datos capturar al registrar un producto. Por ejemplo, Playeras pide color y talla; Velas pide aroma. Son sugerencias: ningún dato es obligatorio y siempre se puede agregar otro.</Duda>
           <form className="fila abajo" onSubmit={agregar}>
             <Campo etiqueta="Nueva categoría" maxLength={60} value={nueva} onChange={(e) => setNueva(e.target.value)} />
             <button className="boton principal" disabled={ocupado || !nueva.trim()}>Agregar</button>
           </form>
           <div className="tabla"><table>
-            <thead><tr><th>Nombre</th><th>Estado</th><th><span className="oculto">Acciones</span></th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Datos que sugiere</th><th>Estado</th><th><span className="oculto">Acciones</span></th></tr></thead>
             <tbody>{categorias.datos?.map((c) => (
               <tr key={c.id}>
                 <td>{nombre(c.nombre, `Nombre de ${c.nombre}`, (v) => correr(() => cambiarCategoria(c.id, { nombre: v }), categorias.recargar))}</td>
+                <td>{c.campos.join(', ') || <span className="tenue">Ninguno</span>} <button className="enlace" disabled={ocupado} aria-label={`Cambiar datos de ${c.nombre}`} onClick={() => setEditando(c)}>Cambiar</button></td>
                 <td>{c.activa ? 'Activa' : <span className="tenue">Oculta</span>}</td>
                 <td className="num"><button className="enlace" disabled={ocupado} onClick={() => correr(() => cambiarCategoria(c.id, { activa: !c.activa }), categorias.recargar)}>{c.activa ? 'Ocultar' : 'Mostrar'}</button></td>
               </tr>
@@ -78,6 +80,47 @@ export default function Admin() {
           </table>{categorias.datos?.length === 0 && <p className="vacio">Agrega la primera categoría.</p>}</div>
         </div>
       </section>
+      {editando && (
+        <DatosCategoria categoria={editando} ocupado={ocupado} error={error} cerrar={() => setEditando(null)}
+          guardar={async (campos) => { if (await correr(() => cambiarCategoria(editando.id, { campos }), categorias.recargar)) setEditando(null); }} />
+      )}
     </>
+  );
+}
+
+function DatosCategoria({ categoria, ocupado, error, cerrar, guardar }: {
+  categoria: Categoria; ocupado: boolean; error: string; cerrar: () => void; guardar: (campos: string[]) => void;
+}) {
+  const [campos, setCampos] = useState(categoria.campos);
+  const [otro, setOtro] = useState('');
+  const opciones = [...DATOS_COMUNES, ...campos.filter((c) => !DATOS_COMUNES.includes(c))];
+  const lleno = campos.length >= MAX_DATOS;
+  function agregar(e: FormEvent) {
+    e.preventDefault();
+    const v = otro.trim();
+    if (!v || lleno) return;
+    const comun = opciones.find((o) => mismoDato(o, v)) ?? v;
+    if (!campos.includes(comun)) setCampos((c) => [...c, comun]);
+    setOtro('');
+  }
+  return (
+    <Dialogo titulo={`Datos de ${categoria.nombre}`} cerrar={cerrar} bloqueado={ocupado}>
+      <p className="tenue">Elige lo que distingue a un producto de otro en esta categoría. Se pedirán en este orden.</p>
+      <div className="casillas">
+        {opciones.map((o) => (
+          <label className="casilla" key={o}>
+            <input type="checkbox" checked={campos.includes(o)} disabled={lleno && !campos.includes(o)}
+              onChange={(e) => setCampos((c) => (e.target.checked ? [...c, o] : c.filter((x) => x !== o)))} />{o}
+          </label>
+        ))}
+      </div>
+      <form className="fila abajo" onSubmit={agregar}>
+        <Campo etiqueta="Otro dato" maxLength={30} value={otro} onChange={(e) => setOtro(e.target.value)} />
+        <button className="boton" disabled={!otro.trim() || lleno}>Agregar</button>
+      </form>
+      <p className="tenue">{campos.length ? `Orden: ${campos.join(', ')}.` : 'Sin datos sugeridos.'}{lleno && ` Máximo ${MAX_DATOS}.`}</p>
+      <Aviso>{error}</Aviso>
+      <button className="boton principal grande" disabled={ocupado} onClick={() => guardar(campos)}>{ocupado ? 'Guardando…' : 'Guardar'}</button>
+    </Dialogo>
   );
 }

@@ -69,9 +69,14 @@ NovedadesEVA/
 3. La sube a `POST /api/fotos` y recibe `foto_key`.
 4. Inserta el producto. **Postgres asigna el código.**
 5. Si hay existencia inicial, la registra con su costo.
-6. "Registrar otro" conserva la categoría; "Duplicar" copia todo menos la variante.
+6. "Registrar otro" conserva la categoría; "Duplicar" copia todo y pide cambiar al menos un dato.
 
 Con doble clic se manda el mismo `id`, así que no se duplica el producto.
+
+### Datos del producto
+- Cada categoría sugiere datos (color, talla, aroma...). Se eligen en Administración > Categorías.
+- Ninguno es obligatorio: si falta uno, la app pregunta y permite guardar así. También se puede agregar cualquier otro.
+- Se guardan en `detalles`; `variante` junta los valores ("Negro, M") para etiquetas, búsqueda y tablas.
 
 ### Código
 - 8 dígitos consecutivos desde `10000001`. No contiene precio ni categoría.
@@ -116,6 +121,9 @@ El navegador no puede escribir existencias, costos ni ventas. Solo llama a estas
 - Cada compra recalcula el costo promedio. Las ventas anteriores no cambian.
 - Las devoluciones regresan el dinero por la misma forma de pago y restan el día en que ocurren.
 - Utilidad bruta = ventas netas menos costo. No incluye renta, sueldos ni mermas.
+
+### Devoluciones
+En Caja > Ventas y devoluciones se ve cada venta con su número. Se busca por número, por nombre o escaneando el producto.
 
 ### Fotos (Worker)
 - `POST /api/fotos`: valida el token consultando el perfil propio en Supabase; exige perfil activo,

@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { BuscadorEscaner } from '../componentes/BuscadorEscaner';
 import { Etiqueta } from '../componentes/Etiqueta';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, Dialogo, NombreProducto, Renglon } from '../componentes/ui';
+import { Aviso, Dialogo, Duda, NombreProducto, Renglon } from '../componentes/ui';
 import { ETIQUETA } from '../config';
 import { dinero, entero, leerEntero } from '../lib/formato';
 import { useConsulta, useGuardado } from '../lib/ganchos';
@@ -74,6 +74,7 @@ export default function Etiquetas() {
             setExtras((x) => (x.some((y) => y.id === p.id) ? x : [p, ...x]));
             alternar([p.id], true);
           }} />
+          <Duda sobre="Etiquetas pendientes" rotulo={<h2>Etiquetas pendientes</h2>}>Aquí llegan solos los productos nuevos y los que cambiaron de nombre, datos o precio. Las copias sugeridas son las piezas que hay; cámbialas si no necesitas tantas. Los productos con código de fábrica no aparecen porque ya traen el suyo.</Duda>
           <Aviso>{noCarga || (!confirmar && error)}</Aviso>
           <Aviso tipo="bien">{bien}</Aviso>
           {lista.length > 0 ? (

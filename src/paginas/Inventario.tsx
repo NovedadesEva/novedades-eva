@@ -111,7 +111,11 @@ function Nuevo() {
       </section>
       <aside className="panel">
         <fieldset className="grupo" disabled={bloqueado}>
-          <Campo etiqueta="Tipo de movimiento">{(id) => (
+          <Campo etiqueta="Tipo de movimiento" duda={<>
+            <p><b>Entrada por compra:</b> llegó mercancía. Suma piezas y actualiza el costo.</p>
+            <p><b>Merma o daño:</b> se rompió, caducó o se perdió. Resta piezas.</p>
+            <p><b>Ajuste por conteo:</b> contaste y no cuadra. Escribe cuántas hay de verdad y el sistema calcula la diferencia.</p>
+          </>}>{(id) => (
             <select id={id} value={tipo} onChange={(e) => setTipo(e.target.value as Captura)}>
               <option value="compra">Entrada por compra</option>
               {perfil.rol === 'admin' && <option value="merma">Salida por merma o daño</option>}

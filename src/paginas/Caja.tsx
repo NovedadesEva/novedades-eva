@@ -7,10 +7,10 @@ import { useConsulta, useGuardado, useOperacion } from '../lib/ganchos';
 import { usePerfil } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
 import {
-  abrirTurno, cerrarTurno, miTurno, registrarDevolucion, registrarEfectivo, registrarVenta, resumenTurno, ventaPorFolio,
+  abrirTurno, cerrarTurno, miTurno, registrarDevolucion, registrarEfectivo, registrarVenta, resumenTurno, buscarVentas,
   type Corte, type Devolucion, type Efectivo, type FormaPago, type Turno, type Venta, type VentaGuardada,
 } from '../servicios/caja';
-import { porIds, type Producto } from '../servicios/productos';
+import { porCodigo, porIds, porNombre, type Producto } from '../servicios/productos';
 
 const PAGOS: [FormaPago, string][] = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia']];
 interface Linea { id: string; codigo: string; nombre: string; variante: string; precio: number; existencia: number; cantidad: number }
@@ -57,8 +57,8 @@ function Abrir({ alAbrir }: { alAbrir: () => void }) {
       <Encabezado titulo="Abrir turno" />
       <form className="contenido angosto formulario" onSubmit={abrir}>
         <p className="tenue">Cuenta el efectivo del cajón antes de empezar a vender.</p>
-        <Campo etiqueta="Número de caja" inputMode="numeric" value={caja} onChange={(e) => setCaja(e.target.value)} />
-        <Campo etiqueta="Efectivo inicial" inputMode="decimal" autoFocus value={fondo} onChange={(e) => setFondo(e.target.value)} />
+        <Campo etiqueta="Número de caja" duda="Si la tienda tiene una sola computadora para cobrar, siempre es 1. Con dos o más, cada una lleva su número." inputMode="numeric" value={caja} onChange={(e) => setCaja(e.target.value)} />
+        <Campo etiqueta="Efectivo inicial" duda="El dinero que ya hay en el cajón para dar cambio, antes de la primera venta. Al cerrar, el sistema lo suma a lo cobrado para saber cuánto debe haber." inputMode="decimal" autoFocus value={fondo} onChange={(e) => setFondo(e.target.value)} />
         <Aviso>{error}</Aviso>
         <button className="boton principal grande" disabled={ocupado}>{ocupado ? 'Abriendo…' : 'Abrir turno'}</button>
       </form>
@@ -149,7 +149,7 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
     <>
       <Encabezado titulo="Caja">
         <span className="tenue">Caja {turno.caja}, abierta {fecha(turno.abierto_en)}</span>
-        <button className="boton" disabled={bloqueado} onClick={() => setDialogo('devolucion')}>Devolución</button>
+        <button className="boton" disabled={bloqueado} onClick={() => setDialogo('devolucion')}>Ventas y devoluciones</button>
         <button className="boton" disabled={bloqueado} onClick={() => setDialogo('efectivo')}>Retiro o ingreso</button>
         <button className="boton" disabled={bloqueado || lineas.length > 0} title={lineas.length ? 'Termina o cancela la venta primero' : undefined} onClick={() => setDialogo('cerrar')}>Cerrar turno</button>
       </Encabezado>
@@ -270,7 +270,7 @@ export function Cerrar({ turno, cancelar, alCerrar }: { turno: Turno; cancelar: 
             <Renglon a="Transferencia" b={dinero(r.transferencia)} />
             <Renglon a="Tickets" b={r.tickets} />
           </div>
-          <Campo etiqueta="Efectivo contado" className="grande num" inputMode="decimal" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
+          <Campo etiqueta="Efectivo contado" duda="Cuenta los billetes y monedas del cajón y escribe el total, incluido el efectivo inicial. No sumes tarjeta ni transferencia." className="grande num" inputMode="decimal" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
           {diferencia !== null && <Renglon clase={diferencia ? 'fuerte rojo' : 'fuerte'} a={nombre(diferencia)} b={dinero(Math.abs(diferencia))} />}
           <Aviso>{error}</Aviso>
           <button className="boton principal grande" disabled={ocupado}>{ocupado ? 'Cerrando…' : 'Cerrar turno'}</button>
@@ -298,7 +298,7 @@ function MoverEfectivo({ turno, cerrar }: { turno: Turno; cerrar: () => void }) 
         <Pendiente que="la operación" ocupado={op.ocupado} error={op.error} reintentar={async () => { if (await op.reintentar()) cerrar(); }} />
       ) : (
         <form className="formulario" onSubmit={guardar}>
-          <Campo etiqueta="Tipo">{(id) => <select id={id} value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="retiro">Retiro del cajón</option><option value="ingreso">Ingreso al cajón</option></select>}</Campo>
+          <Campo etiqueta="Tipo" duda="Retiro: sacas dinero del cajón, por ejemplo para el banco o pagar un proveedor. Ingreso: metes dinero que no viene de una venta, como más cambio.">{(id) => <select id={id} value={tipo} onChange={(e) => setTipo(e.target.value)}><option value="retiro">Retiro del cajón</option><option value="ingreso">Ingreso al cajón</option></select>}</Campo>
           <Campo etiqueta="Monto" inputMode="decimal" autoFocus value={monto} onChange={(e) => setMonto(e.target.value)} />
           <Campo etiqueta="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
           <Aviso>{op.error}</Aviso>
@@ -309,33 +309,31 @@ function MoverEfectivo({ turno, cerrar }: { turno: Turno; cerrar: () => void }) 
   );
 }
 
+const resumir = (v: VentaGuardada) => v.venta_detalle.map((d) => `${d.cantidad} ${d.productos.nombre}${d.productos.variante ? ` (${d.productos.variante})` : ''}`).join(', ');
+
 function Devolver({ turno, cerrar }: { turno: Turno; cerrar: () => void }) {
-  const [folio, setFolio] = useState('');
+  const [texto, setTexto] = useState('');
+  const [buscado, setBuscado] = useState('');
   const [venta, setVenta] = useState<VentaGuardada | null>(null);
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
   const [hecho, setHecho] = useState<number | null>(null);
-  const [buscando, setBuscando] = useState(false);
   const op = useOperacion<Devolucion, number>(`eva:devolucion:${turno.id}`, registrarDevolucion);
+  const ventas = useConsulta(async () => {
+    if (!buscado) return buscarVentas();
+    const folio = leerEntero(buscado);
+    if (folio) return buscarVentas({ folio });
+    const exacto = await porCodigo(buscado);
+    const productos = exacto ? [exacto] : /^\d{8,}$/.test(buscado) ? [] : await porNombre(buscado, 20);
+    return productos.length ? buscarVentas({ productos: productos.map((p) => p.id) }) : [];
+  }, [buscado]);
   const forma = PAGOS.find(([v]) => v === venta?.forma_pago)?.[1].toLowerCase();
   const elegidos = venta?.venta_detalle.filter((d) => cantidades[d.producto_id] > 0) ?? [];
   const total = sumar(elegidos.map((d) => ({ precio: d.precio, cantidad: cantidades[d.producto_id] })));
 
-  async function buscar(e: FormEvent) {
-    e.preventDefault();
-    const n = leerEntero(folio);
-    if (!n) return op.setError('Escribe el número de venta.');
-    setBuscando(true);
+  function elegir(v: VentaGuardada | null) {
+    setVenta(v);
+    setCantidades({});
     op.setError('');
-    try {
-      const v = await ventaPorFolio(n);
-      setVenta(v);
-      setCantidades({});
-      if (!v) op.setError(`No existe la venta ${n}.`);
-    } catch (x) {
-      op.setError(mensaje(x));
-    } finally {
-      setBuscando(false);
-    }
   }
   async function devolver() {
     if (!venta || !elegidos.length) return;
@@ -354,40 +352,56 @@ function Devolver({ turno, cerrar }: { turno: Turno; cerrar: () => void }) {
       </Dialogo>
     );
   }
-  return (
-    <Dialogo titulo="Devolución" cerrar={cerrar} bloqueado={op.ocupado}>
-      {op.pendiente ? (
+  if (op.pendiente) {
+    return (
+      <Dialogo titulo="Devolución" cerrar={cerrar} bloqueado={op.ocupado}>
         <Pendiente que="la devolución" ocupado={op.ocupado} error={op.error} reintentar={async () => { const r = await op.reintentar(); if (r) setHecho(r.r); }} />
-      ) : (
-        <>
-          <form className="fila abajo" onSubmit={buscar}>
-            <Campo etiqueta="Número de venta" inputMode="numeric" autoFocus value={folio} onChange={(e) => setFolio(e.target.value)} />
-            <button className="boton" disabled={buscando || op.ocupado}>{buscando ? 'Buscando…' : 'Buscar'}</button>
-          </form>
-          {venta && (
-            <div className="formulario">
-              <p className="tenue">Venta {venta.folio}, {fecha(venta.creado_en)}, {dinero(venta.total)} por {forma}</p>
-              <div className="lista">
-                {venta.venta_detalle.map((d) => {
-                  const quedan = d.cantidad - d.devuelto;
-                  return (
-                    <div className="renglon" key={d.producto_id}>
-                      <span><NombreProducto p={d.productos} /><small>{dinero(d.precio)}, {quedan ? `se pueden devolver ${quedan}` : 'ya se devolvió'}</small></span>
-                      <select aria-label={`Piezas a devolver de ${d.productos.nombre}`} disabled={!quedan || op.ocupado} value={cantidades[d.producto_id] ?? 0}
-                        onChange={(e) => setCantidades((c) => ({ ...c, [d.producto_id]: Number(e.target.value) }))}>
-                        {Array.from({ length: quedan + 1 }, (_, i) => <option key={i}>{i}</option>)}
-                      </select>
-                    </div>
-                  );
-                })}
+      </Dialogo>
+    );
+  }
+  if (venta) {
+    return (
+      <Dialogo titulo={`Venta ${venta.folio}`} cerrar={cerrar} bloqueado={op.ocupado} ancho>
+        <div className="renglon"><span className="tenue">{fecha(venta.creado_en)}, {dinero(venta.total)} por {forma}</span><button className="enlace" disabled={op.ocupado} onClick={() => elegir(null)}>Ver otras ventas</button></div>
+        <div className="lista">
+          <div className="renglon tenue"><span>Producto</span><span>Devolver</span></div>
+          {venta.venta_detalle.map((d) => {
+            const quedan = d.cantidad - d.devuelto;
+            return (
+              <div className="renglon" key={d.producto_id}>
+                <span><NombreProducto p={d.productos} /><small>{d.cantidad} × {dinero(d.precio)}{d.devuelto > 0 && `, ya se devolvieron ${d.devuelto}`}</small></span>
+                <select aria-label={`Piezas a devolver de ${d.productos.nombre} ${d.productos.variante}`} disabled={!quedan || op.ocupado} value={cantidades[d.producto_id] ?? 0}
+                  onChange={(e) => setCantidades((c) => ({ ...c, [d.producto_id]: Number(e.target.value) }))}>
+                  {Array.from({ length: quedan + 1 }, (_, i) => <option key={i}>{i}</option>)}
+                </select>
               </div>
-              <Renglon clase="fuerte" a="Se devuelve" b={dinero(total)} />
-              <button className="boton principal grande" disabled={!elegidos.length || op.ocupado} onClick={devolver}>{op.ocupado ? 'Registrando…' : 'Registrar devolución'}</button>
-            </div>
-          )}
-          <Aviso>{op.error}</Aviso>
-        </>
-      )}
+            );
+          })}
+        </div>
+        <Renglon clase="fuerte" a="Se devuelve" b={dinero(total)} />
+        <Aviso>{op.error}</Aviso>
+        <button className="boton principal grande" disabled={!elegidos.length || op.ocupado} onClick={devolver}>{op.ocupado ? 'Registrando…' : 'Registrar devolución'}</button>
+      </Dialogo>
+    );
+  }
+  return (
+    <Dialogo titulo="Ventas y devoluciones" cerrar={cerrar} ancho>
+      <form className="fila abajo" onSubmit={(e) => { e.preventDefault(); setBuscado(texto.trim()); ventas.recargar(); }}>
+        <Campo etiqueta="Buscar venta" autoFocus autoComplete="off" value={texto} onChange={(e) => { setTexto(e.target.value); if (!e.target.value) setBuscado(''); }}
+          duda="Escanea el producto que traen a devolver y verás las ventas donde salió. También puedes escribir su nombre o el número de venta. Compara fecha y total con el cliente antes de elegir." />
+        <button className="boton">Buscar</button>
+      </form>
+      <Aviso>{ventas.error}</Aviso>
+      <div className="lista ventas" aria-busy={ventas.cargando}>
+        <span className="tenue">{buscado ? `Resultados de "${buscado}"` : 'Ventas más recientes'}</span>
+        {ventas.datos?.map((v) => (
+          <button key={v.id} onClick={() => elegir(v)}>
+            <span><b>Venta {v.folio}</b><small>{resumir(v)}</small></span>
+            <span><b>{dinero(v.total)}</b><small>{fecha(v.creado_en)}</small></span>
+          </button>
+        ))}
+        {ventas.datos?.length === 0 && !ventas.cargando && <p className="vacio">{buscado ? 'Ninguna venta coincide.' : 'Todavía no hay ventas.'}</p>}
+      </div>
     </Dialogo>
   );
 }

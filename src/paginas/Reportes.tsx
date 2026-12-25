@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, NombreProducto } from '../componentes/ui';
+import { Aviso, Duda, NombreProducto } from '../componentes/ui';
 import { descargarCsv } from '../lib/csv';
 import { diaCorto, dinero, entero, fecha, hoy, sumarDias } from '../lib/formato';
 import { useConsulta } from '../lib/ganchos';
@@ -68,6 +68,12 @@ export default function Reportes() {
         <Aviso>{!valido ? 'Elige un periodo de 1 a 366 días.' : reporte.error}</Aviso>
         {d && (
           <>
+            <Duda sobre="Resumen" rotulo={<h2>Resumen</h2>}>
+              <p><b>Ventas:</b> lo cobrado, menos devoluciones.</p>
+              <p><b>Costo de ventas:</b> lo que le costaron a la tienda esas piezas.</p>
+              <p><b>Utilidad bruta:</b> ventas menos costo. Todavía no descuenta renta, sueldos ni mermas.</p>
+              <p><b>Margen bruto:</b> qué parte de cada venta es utilidad. Con 40%, de cada $100 quedan $40.</p>
+            </Duda>
             <dl className="cifras">{cifras.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
             {barras.length > 1 && (
               <div className="grupo">
@@ -98,7 +104,6 @@ export default function Reportes() {
                 {!d.productos.length && <p className="vacio">Sin ventas en este periodo.</p>}
               </div>
             </div>
-            <small className="tenue">La utilidad bruta es la venta menos el costo del producto. No descuenta renta, sueldos ni mermas.</small>
           </>
         )}
         <div className="grupo">

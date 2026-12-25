@@ -10,7 +10,7 @@ import { useSesion } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
 import { subirFoto } from '../servicios/fotos';
 import { listarMovimientos, NOMBRE_TIPO } from '../servicios/inventario';
-import { actualizar, porId, urlFoto } from '../servicios/productos';
+import { actualizar, datosDe, porId, urlFoto } from '../servicios/productos';
 
 export default function ProductoEditar() {
   const { id = '' } = useParams();
@@ -56,8 +56,8 @@ export default function ProductoEditar() {
         <section className="contenido">
           {!p.activo && <Aviso tipo="nota">Este producto está dado de baja.</Aviso>}
           <Aviso tipo="bien">{bien}</Aviso>
-          <FormProducto key={`${p.id}-${p.foto_key}`} foto={urlFoto(p)} alta={false} ocupado={ocupado} error={error} guardar={guardar}
-            inicio={{ ...VACIO, nombre: p.nombre, variante: p.variante, descripcion: p.descripcion, precio: p.precio.toFixed(2), categoria: String(p.categoria_id ?? ''), minima: String(p.existencia_minima), fabricante: p.codigo_fabricante ?? '' }}>
+          <FormProducto key={`${p.id}-${p.foto_key}`} foto={urlFoto(p)} alta={false} costo={p.costo} ocupado={ocupado} error={error} guardar={guardar}
+            inicio={{ ...VACIO, nombre: p.nombre, detalles: datosDe(p), descripcion: p.descripcion, precio: p.precio.toFixed(2), categoria: String(p.categoria_id ?? ''), minima: String(p.existencia_minima), fabricante: p.codigo_fabricante ?? '' }}>
             {esAdmin && <button type="button" className="boton grande" disabled={ocupado} onClick={cambiarEstado}>{p.activo ? 'Dar de baja' : 'Reactivar'}</button>}
           </FormProducto>
         </section>

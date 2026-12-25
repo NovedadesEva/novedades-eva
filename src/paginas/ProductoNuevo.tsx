@@ -8,10 +8,10 @@ import { dinero } from '../lib/formato';
 import { mensaje } from '../lib/supabase';
 import { subirFoto } from '../servicios/fotos';
 import { registrarMovimiento } from '../servicios/inventario';
-import { crear, porId, type Producto } from '../servicios/productos';
+import { crear, datosDe, porId, type Producto } from '../servicios/productos';
 
 const duplicado = (p: Producto): Borrador => ({
-  ...VACIO, nombre: p.nombre, descripcion: p.descripcion, precio: String(p.precio), categoria: String(p.categoria_id ?? ''),
+  ...VACIO, nombre: p.nombre, detalles: datosDe(p), descripcion: p.descripcion, precio: String(p.precio), categoria: String(p.categoria_id ?? ''),
   minima: String(p.existencia_minima), costo: p.costo ? p.costo.toFixed(2) : '',
 });
 
@@ -20,6 +20,7 @@ export default function ProductoNuevo() {
   const de = params.get('de');
   const [inicio, setInicio] = useState<Borrador | null>(de ? null : VACIO);
   const [alta, setAlta] = useState(0);
+  const [original, setOriginal] = useState<string | null>(null);
   const [listo, setListo] = useState<Producto | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -30,11 +31,12 @@ export default function ProductoNuevo() {
   useEffect(() => {
     if (!de) return;
     let vigente = true;
-    porId(de).then((p) => { if (vigente) setInicio(duplicado(p)); }, (e) => { if (vigente) setError(mensaje(e)); });
+    porId(de).then((p) => { if (vigente) { setOriginal(p.variante); setInicio(duplicado(p)); } }, (e) => { if (vigente) setError(mensaje(e)); });
     return () => { vigente = false; };
   }, [de]);
 
-  function otro(b: Borrador) {
+  function otro(b: Borrador, variante: string | null = null) {
+    setOriginal(variante);
     ids.current = { producto: crypto.randomUUID(), movimiento: crypto.randomUUID() };
     subida.current = null;
     setParams({}, { replace: true });
@@ -81,7 +83,7 @@ export default function ProductoNuevo() {
           </div>
           <div className="acciones">
             <button className="boton principal grande" autoFocus onClick={() => otro({ ...VACIO, categoria: String(listo.categoria_id ?? '') })}>Registrar otro</button>
-            <button className="boton grande" onClick={() => otro(duplicado(listo))}>Duplicar con otra variante</button>
+            <button className="boton grande" onClick={() => otro(duplicado(listo), listo.variante)}>Duplicar con otra variante</button>
             <Link className="enlace" to="/productos">Ir a productos</Link>
           </div>
         </section>
@@ -92,7 +94,7 @@ export default function ProductoNuevo() {
     <>
       <Encabezado titulo="Nuevo producto"><Link className="boton" to="/productos">Cancelar</Link></Encabezado>
       <section className="contenido angosto">
-        {inicio ? <FormProducto key={alta} inicio={inicio} foto={null} alta ocupado={ocupado} error={error} guardar={guardar} /> : <Aviso>{error}</Aviso>}
+        {inicio ? <FormProducto key={alta} inicio={inicio} foto={null} alta original={original} ocupado={ocupado} error={error} guardar={guardar} /> : <Aviso>{error}</Aviso>}
       </section>
     </>
   );

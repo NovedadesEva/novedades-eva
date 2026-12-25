@@ -1,26 +1,31 @@
 import { sinAcentos } from '../lib/formato';
 import { ErrorApp, pedir, supabase } from '../lib/supabase';
 
+export interface Dato { nombre: string; valor: string }
 export interface Producto {
-  id: string; codigo: string; nombre: string; variante: string; descripcion: string;
+  id: string; codigo: string; nombre: string; variante: string; detalles: Dato[]; descripcion: string;
   precio: number; costo: number; existencia: number; existencia_minima: number; existencia_baja: boolean;
   codigo_fabricante: string | null; categoria_id: number | null; foto_key: string | null; activo: boolean;
   version_etiqueta: number; etiqueta_pendiente: boolean; creado_en: string;
   categorias: { nombre: string } | null;
 }
 export interface DatosProducto {
-  nombre: string; variante: string; descripcion: string; precio: number; categoria_id: number | null;
+  nombre: string; variante: string; detalles: Dato[]; descripcion: string; precio: number; categoria_id: number | null;
   foto_key: string | null; existencia_minima: number; codigo_fabricante: string | null;
 }
 export interface Filtros { texto: string; categoria: string; existencia: string; etiqueta: string; estado: string }
 
-const CAMPOS = 'id,codigo,nombre,variante,descripcion,precio,costo,existencia,existencia_minima,existencia_baja,codigo_fabricante,categoria_id,foto_key,activo,version_etiqueta,etiqueta_pendiente,creado_en,categorias(nombre)';
+const CAMPOS = 'id,codigo,nombre,variante,detalles,descripcion,precio,costo,existencia,existencia_minima,existencia_baja,codigo_fabricante,categoria_id,foto_key,activo,version_etiqueta,etiqueta_pendiente,creado_en,categorias(nombre)';
 const ES_CODIGO = /^[0-9A-Za-z-]{4,32}$/;
 export const POR_PAGINA = 25;
 
 const conFoto = (k: string) => `/fotos/${k}`;
 export const urlFoto = (p: { foto_key: string | null }) => (p.foto_key ? conFoto(p.foto_key) : null);
 export const nombreCompleto = (p: { nombre: string; variante: string }) => (p.variante ? `${p.nombre}, ${p.variante}` : p.nombre);
+
+// Productos capturados antes de separar los datos: su variante se conserva como un solo dato.
+export const datosDe = (p: { detalles: Dato[]; variante: string }): Dato[] =>
+  p.detalles.length || !p.variante ? p.detalles : [{ nombre: 'Variante', valor: p.variante }];
 
 const palabras = (t: string) => sinAcentos(t).split(/\s+/).filter(Boolean).slice(0, 6)
   .map((p) => `%${p.replace(/[\\%_]/g, '\\$&')}%`);

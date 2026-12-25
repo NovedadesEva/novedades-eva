@@ -50,13 +50,15 @@ export async function registrarEfectivo(e: Efectivo, reintento: boolean): Promis
   await pedir(supabase.rpc('registrar_efectivo', { p_id: e.id, p_turno: e.turno, p_monto: e.monto, p_motivo: e.motivo }));
 }
 
-export async function ventaPorFolio(folio: number): Promise<VentaGuardada | null> {
-  const filas = await pedir<VentaGuardada[]>(
-    supabase.from('ventas')
-      .select('id,folio,forma_pago,total,creado_en,venta_detalle(producto_id,cantidad,devuelto,precio,productos(codigo,nombre,variante))')
-      .eq('folio', folio),
-  );
-  return filas[0] ?? null;
+const CAMPOS_VENTA = 'id,folio,forma_pago,total,creado_en,venta_detalle(producto_id,cantidad,devuelto,precio,productos(codigo,nombre,variante))';
+
+// Las últimas ventas; o la de un folio; o las que incluyen alguno de esos productos.
+export function buscarVentas(f: { folio?: number; productos?: string[] } = {}): Promise<VentaGuardada[]> {
+  let q = f.productos
+    ? supabase.from('ventas').select(`${CAMPOS_VENTA},filtro:venta_detalle!inner(producto_id)`).in('filtro.producto_id', f.productos)
+    : supabase.from('ventas').select(CAMPOS_VENTA);
+  if (f.folio) q = q.eq('folio', f.folio);
+  return pedir<VentaGuardada[]>(q.order('folio', { ascending: false }).limit(30));
 }
 export interface Devolucion { id: string; venta: string; turno: string; items: { id: string; cantidad: number }[] }
 export async function registrarDevolucion(d: Devolucion, reintento: boolean): Promise<number> {
