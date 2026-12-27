@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, NombreProducto } from '../componentes/ui';
+import { Aviso, Miniatura, NombreProducto } from '../componentes/ui';
 import { descargarCsv } from '../lib/csv';
 import { dinero, entero, hoy } from '../lib/formato';
 import { useConsulta, useEspera } from '../lib/ganchos';
 import { mensaje } from '../lib/supabase';
 import { listarCategorias } from '../servicios/categorias';
-import { listar, listarTodo, POR_PAGINA, porCodigo, type Filtros } from '../servicios/productos';
+import { listar, listarTodo, POR_PAGINA, porCodigo, urlFoto, type Filtros } from '../servicios/productos';
 
 export default function Productos() {
   const navegar = useNavigate();
@@ -77,7 +77,7 @@ export default function Productos() {
             <tbody>
               {datos?.filas.map((p) => (
                 <tr key={p.id}>
-                  <td>{p.codigo}</td><td><NombreProducto p={p} /></td><td>{p.categorias?.nombre ?? <span className="tenue">Sin categoría</span>}</td>
+                  <td>{p.codigo}</td><td><span className="con-mini"><Miniatura src={urlFoto(p)} /><NombreProducto p={p} /></span></td><td>{p.categorias?.nombre ?? <span className="tenue">Sin categoría</span>}</td>
                   <td className="num">{dinero(p.costo)}</td><td className="num">{dinero(p.precio)}</td>
                   <td className="num">{p.existencia_baja ? <b className="rojo">{entero(p.existencia)}, {p.existencia === 0 ? 'agotado' : 'bajo'}</b> : entero(p.existencia)}</td>
                   <td>{p.codigo_fabricante ? <span className="tenue">De fábrica</span> : p.etiqueta_pendiente ? <span className="ambar">Pendiente</span> : 'Impresa'}</td>

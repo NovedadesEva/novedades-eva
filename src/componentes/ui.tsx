@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { nombreCompleto } from '../servicios/productos';
+import { Manzana } from './Manzana';
 
 // "?" que explica al pasar el mouse. Con teclado aparece al enfocarlo; en celular, donde no hay mouse, al tocarlo.
 export function Duda({ sobre, children, rotulo }: { sobre: string; children: ReactNode; rotulo: ReactNode }) {
@@ -81,6 +82,11 @@ export function Dialogo({ titulo, cerrar, bloqueado, ancho, children }: { titulo
       {children}
     </dialog>
   );
+}
+
+export function Miniatura({ src }: { src: string | null }) {
+  const [rota, setRota] = useState<string | null>(null);
+  return <span className="mini">{src && src !== rota ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setRota(src)} /> : <Manzana />}</span>;
 }
 
 export function NombreProducto({ p }: { p: { nombre: string; variante: string } }) {

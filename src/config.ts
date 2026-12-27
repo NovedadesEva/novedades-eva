@@ -3,7 +3,7 @@
 export const SUPABASE_URL = 'https://lnygxwxkkouqoxjdatax.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_OK_hAqYW5YjSZ8620mFOOg_5S2Gbvp1';
 
-export const TIENDA = 'Novedades EVA';
+export const TIENDA = 'Zapatería y Novedades Eva';
 export const ZONA = 'America/Merida';
 
 // Medidas en milímetros. Cámbialas según el rollo de la impresora.

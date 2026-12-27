@@ -1,43 +1,8 @@
-import { SUPABASE_KEY, SUPABASE_URL } from '../src/config';
-
-interface Objeto {
-  body: ReadableStream;
-  httpEtag: string;
-  httpMetadata?: { contentType?: string };
-}
-interface Env {
-  FOTOS: {
-    get(clave: string): Promise<Objeto | null>;
-    put(clave: string, datos: ArrayBuffer, op: { httpMetadata: { contentType: string } }): Promise<unknown>;
-  };
-  // Solo para pruebas locales (.dev.vars).
-  SUPABASE_URL?: string;
-}
+import { cuentas } from './cuentas';
+import { ES_UUID, error, leerPerfil, UUID, type Env } from './comun';
 
 const MAXIMO = 1024 * 1024;
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ES_UUID = new RegExp(`^${UUID}$`);
 const ES_CLAVE = new RegExp(`^productos/${UUID}/${UUID}\\.(webp|jpg)$`);
-
-const error = (mensaje: string, status: number) => Response.json({ error: mensaje }, { status });
-
-// Supabase valida la firma del token; aquí solo se lee de quién dice ser para pedir su perfil.
-async function estaActivo(autorizacion: string, env: Env): Promise<boolean> {
-  let sub: unknown;
-  try {
-    const cuerpo = autorizacion.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    sub = JSON.parse(atob(cuerpo)).sub;
-  } catch {
-    return false;
-  }
-  if (typeof sub !== 'string' || !ES_UUID.test(sub)) return false;
-  const r = await fetch(`${env.SUPABASE_URL ?? SUPABASE_URL}/rest/v1/perfiles?select=activo&id=eq.${sub}`, {
-    headers: { apikey: SUPABASE_KEY, authorization: autorizacion },
-  });
-  if (!r.ok) return false;
-  const filas = (await r.json()) as { activo: boolean }[];
-  return filas[0]?.activo === true;
-}
 
 function tipoReal(datos: ArrayBuffer): 'webp' | 'jpg' | null {
   const b = new Uint8Array(datos.slice(0, 12));
@@ -48,8 +13,7 @@ function tipoReal(datos: ArrayBuffer): 'webp' | 'jpg' | null {
 }
 
 async function subir(req: Request, url: URL, env: Env): Promise<Response> {
-  const autorizacion = req.headers.get('authorization') ?? '';
-  if (!autorizacion.startsWith('Bearer ') || !(await estaActivo(autorizacion, env))) return error('No autorizado', 401);
+  if (!(await leerPerfil(req, env))) return error('No autorizado', 401);
 
   const producto = url.searchParams.get('producto') ?? '';
   if (!ES_UUID.test(producto)) return error('Producto inválido', 400);
@@ -85,6 +49,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     try {
+      if (url.pathname === '/api/cuentas' || url.pathname.startsWith('/api/cuentas/')) return await cuentas(req, url, env);
       if (url.pathname === '/api/fotos' && req.method === 'POST') return await subir(req, url, env);
       if (url.pathname.startsWith('/fotos/') && req.method === 'GET') return await mostrar(url, env);
     } catch (e) {

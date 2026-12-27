@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { BuscadorEscaner, type Escaner } from '../componentes/BuscadorEscaner';
 import { Encabezado } from '../componentes/Marco';
-import { Aviso, Campo, Dialogo, NombreProducto, Pendiente, Renglon } from '../componentes/ui';
+import { Aviso, Campo, Dialogo, Miniatura, NombreProducto, Pendiente, Renglon } from '../componentes/ui';
 import { centavos, diaDe, dinero, fecha, hoy, leerDinero, leerEntero, sumar } from '../lib/formato';
 import { useConsulta, useGuardado, useOperacion } from '../lib/ganchos';
 import { usePerfil } from '../lib/sesion';
@@ -10,10 +10,10 @@ import {
   abrirTurno, cerrarTurno, miTurno, registrarDevolucion, registrarEfectivo, registrarVenta, resumenTurno, buscarVentas,
   type Corte, type Devolucion, type Efectivo, type FormaPago, type Turno, type Venta, type VentaGuardada,
 } from '../servicios/caja';
-import { porCodigo, porIds, porNombre, type Producto } from '../servicios/productos';
+import { porCodigo, porIds, porNombre, urlFoto, type Producto } from '../servicios/productos';
 
 const PAGOS: [FormaPago, string][] = [['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['transferencia', 'Transferencia']];
-interface Linea { id: string; codigo: string; nombre: string; variante: string; precio: number; existencia: number; cantidad: number; revisarPrecio?: boolean }
+interface Linea { id: string; codigo: string; nombre: string; variante: string; precio: number; existencia: number; cantidad: number; revisarPrecio?: boolean; foto?: string | null }
 
 export default function Caja() {
   const perfil = usePerfil();
@@ -97,7 +97,7 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
     setUltima(null);
     venta.setError('');
     setLineas((ls) => {
-      const datos = { id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia, revisarPrecio: p.precio <= p.costo || p.precio === 0 };
+      const datos = { id: p.id, codigo: p.codigo, nombre: p.nombre, variante: p.variante, precio: p.precio, existencia: p.existencia, foto: p.foto_key, revisarPrecio: p.precio <= p.costo || p.precio === 0 };
       return ls.some((l) => l.id === p.id)
         ? ls.map((l) => (l.id === p.id ? { ...datos, cantidad: l.cantidad + 1 } : l))
         : [{ ...datos, cantidad: 1 }, ...ls];
@@ -153,15 +153,14 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
 
   return (
     <>
-      <Encabezado titulo="Caja">
-        <span className="tenue">Caja {turno.caja}, abierta {fecha(turno.abierto_en)}</span>
+      <Encabezado titulo={`Caja ${turno.caja}`} detalle={`Abierta ${fecha(turno.abierto_en)}`}
+        centro={<BuscadorEscaner ref={escaner} etiqueta="Código o nombre del producto" elegir={agregar} deshabilitado={bloqueado} autoFocus />}>
         <button className="boton" disabled={bloqueado} onClick={() => setDialogo('devolucion')}>Ventas y devoluciones</button>
         <button className="boton" disabled={bloqueado} onClick={() => setDialogo('efectivo')}>Retiro o ingreso</button>
         <button className="boton" disabled={bloqueado || lineas.length > 0} title={lineas.length ? 'Termina o cancela la venta primero' : undefined} onClick={() => setDialogo('cerrar')}>Cerrar turno</button>
       </Encabezado>
       <div className="con-panel">
         <section className="contenido">
-          <BuscadorEscaner ref={escaner} etiqueta="Código o nombre del producto" elegir={agregar} deshabilitado={bloqueado} autoFocus />
           {venta.pendiente
             ? <Pendiente que="la venta" ocupado={venta.ocupado} error={venta.error} reintentar={async () => { const r = await venta.reintentar(); if (r) terminar(r); }} />
             : <Aviso>{venta.error}</Aviso>}
@@ -173,29 +172,27 @@ function Vender({ turno, alCerrar }: { turno: Turno; alCerrar: () => void }) {
               {ultima.cambio !== null && <span>Cambio <b>{dinero(ultima.cambio)}</b></span>}
             </div>
           )}
+          {!lineas.length && !ultima && !venta.pendiente && <p className="vacio">Escanea el primer producto para empezar la venta.</p>}
           {lineas.length > 0 && (
-            <div className="tabla">
-              <table>
-                <thead><tr><th>Código</th><th>Producto</th><th className="num">Precio</th><th>Cantidad</th><th className="num">Importe</th></tr></thead>
-                <tbody>
-                  {lineas.map((l) => (
-                    <tr key={l.id}>
-                      <td>{l.codigo}</td>
-                      <td><NombreProducto p={l} />{l.cantidad > l.existencia && <small className="rojo bloque">{l.existencia ? `Solo hay ${l.existencia}` : 'Sin existencia'}</small>}</td>
-                      <td className="num">{dinero(l.precio)}</td>
-                      <td>
-                        <div className="cantidad">
-                          <button aria-label={`Quitar uno de ${l.nombre} ${l.variante}`} disabled={bloqueado} onClick={() => poner(l.id, l.cantidad - 1)}>−</button>
-                          <span>{l.cantidad}</span>
-                          <button aria-label={`Agregar uno de ${l.nombre} ${l.variante}`} disabled={bloqueado} onClick={() => poner(l.id, l.cantidad + 1)}>+</button>
-                        </div>
-                      </td>
-                      <td className="num"><b>{dinero(sumar([l]))}</b></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="carro">
+              {lineas.map((l) => (
+                <li key={l.id}>
+                  <Miniatura src={urlFoto({ foto_key: l.foto ?? null })} />
+                  <div className="que">
+                    <b>{l.nombre}</b>
+                    {l.variante && <span>{l.variante}</span>}
+                    <small>{l.codigo}, {dinero(l.precio)} c/u</small>
+                    {l.cantidad > l.existencia && <small className="rojo">{l.existencia ? `Solo hay ${l.existencia}` : 'Sin existencia'}</small>}
+                  </div>
+                  <div className="cantidad">
+                    <button aria-label={`Quitar uno de ${l.nombre} ${l.variante}`} disabled={bloqueado} onClick={() => poner(l.id, l.cantidad - 1)}>−</button>
+                    <span>{l.cantidad}</span>
+                    <button aria-label={`Agregar uno de ${l.nombre} ${l.variante}`} disabled={bloqueado} onClick={() => poner(l.id, l.cantidad + 1)}>+</button>
+                  </div>
+                  <b className="importe">{dinero(sumar([l]))}</b>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
         <aside className="panel">

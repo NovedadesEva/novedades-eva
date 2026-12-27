@@ -13,7 +13,7 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-sans": "^6.0.0",
+    "@fontsource-variable/archivo": "^6.0.0",
     "@supabase/supabase-js": "^2.121.0",
     "jsbarcode": "^3.12.3",
     "react": "^19.3.1",

@@ -1,4 +1,4 @@
-# Novedades EVA
+# Zapatería y Novedades Eva
 
 Punto de venta e inventario: productos con código de barras, entradas, ventas, caja y reportes.
 
@@ -38,8 +38,8 @@ Comando de compilación: `npm run build`. Comando de despliegue: `npx wrangler d
 NovedadesEVA/
 ├─ database.sql              Toda la base: tablas, permisos y lógica
 ├─ wrangler.jsonc            Configuración de Cloudflare
-├─ worker/index.ts           Subir y mostrar fotos
-├─ public/                   Ícono y cabeceras de seguridad
+├─ worker/                   Fotos (index.ts) y cuentas de usuario (cuentas.ts)
+├─ public/                   Íconos, datos para instalarla en el celular y cabeceras de seguridad
 └─ src/
    ├─ config.ts              Conexión, nombre de la tienda y tamaño de etiqueta
    ├─ App.tsx                Rutas y acceso
@@ -138,6 +138,22 @@ En Caja > Ventas y devoluciones se ve cada venta con su número. Se busca por n�
   imagen WebP o JPEG y 1 MB como máximo. Guarda en `productos/{id}/{uuid}.webp` (o `.jpg`).
 - `GET /fotos/*`: lectura pública con caché. Son fotos de productos, no secretos.
 
+### Cuentas y contraseñas
+1. Cada persona usa "Crear cuenta" en la entrada, con su nombre y correo.
+2. El servidor crea la contraseña y la muestra una sola vez. Nadie la escribe ni la elige.
+3. La cuenta nace sin activar. Un administrador la activa o la elimina en Administración.
+4. Para cambiarla: clic en tu nombre > "Generar nueva contraseña". Un administrador puede generar la de otra persona.
+
+Usa la clave secreta de Supabase, guardada en Cloudflare como secreto `SUPABASE_SECRETA`. Sin ella, todo lo demás funciona.
+El registro público de Supabase sigue cerrado. Máximo 50 cuentas y 5 solicitudes por minuto desde la misma conexión.
+
+## Diseño
+
+- **Letra:** Archivo, una sola familia en toda la app y en las etiquetas. Viene incluida; no se descarga de Google.
+- **Franja roja** con el menú, **hoja blanca** para trabajar y **panel negro** para el total y la acción principal.
+- En la hoja blanca, el rojo solo significa problema. Los botones ahí son negros.
+- La manzana está en `src/componentes/Manzana.tsx`. Los colores, al inicio de `src/estilos.css`.
+
 ## Permisos
 
 | Acción | Empleado | Admin |
@@ -160,10 +176,11 @@ Un usuario nuevo nace inactivo y no ve productos hasta que el admin lo activa.
 3. Desactivar el registro público en Supabase Auth.
 4. Crear el primer usuario y volverlo admin (instrucciones al final del SQL).
 5. Crear el bucket de R2 y publicar.
+6. En Cloudflare, agregar el secreto `SUPABASE_SECRETA` con una clave `sb_secret_...` de Supabase.
 
-Empleados nuevos: se crean en Supabase (Authentication > Users) y se activan en Administración.
+Empleados nuevos: crean su cuenta desde la entrada y se activan en Administración.
 
-La clave `service_role` / secreta no se usa en este proyecto. Nunca va en el navegador.
+La clave secreta solo existe en Cloudflare. Nunca va en el código, en GitHub ni en el navegador.
 
 ## Por confirmar con la tienda
 

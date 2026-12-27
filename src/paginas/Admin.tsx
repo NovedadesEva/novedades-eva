@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { GenerarClave } from '../componentes/GenerarClave';
 import { Encabezado } from '../componentes/Marco';
 import { Aviso, Campo, Dialogo, Duda } from '../componentes/ui';
 import { leerEntero } from '../lib/formato';
@@ -7,7 +8,7 @@ import { usePerfil, type Perfil } from '../lib/sesion';
 import { mensaje } from '../lib/supabase';
 import { cambiarCategoria, crearCategoria, DATOS_COMUNES, listarCategorias, MAX_DATOS, mismoDato, type Categoria } from '../servicios/categorias';
 import { guardarAjustes, leerAjustes, type Ajustes } from '../servicios/ajustes';
-import { cambiarUsuario, listarUsuarios } from '../servicios/usuarios';
+import { cambiarUsuario, eliminarCuenta, listarUsuarios } from '../servicios/usuarios';
 
 export default function Admin() {
   const yo = usePerfil();
@@ -16,6 +17,7 @@ export default function Admin() {
   const [nueva, setNueva] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [clave, setClave] = useState<Perfil | null>(null);
   const [editando, setEditando] = useState<Categoria | null>(null);
 
   async function correr(fn: () => Promise<unknown>, despues: () => void): Promise<boolean> {
@@ -50,7 +52,7 @@ export default function Admin() {
         <Aviso>{error || usuarios.error || categorias.error}</Aviso>
         <div className="grupo">
           <h2>Usuarios</h2>
-          <p className="tenue">Las cuentas nuevas se crean en Supabase, en Authentication, Users. Aparecen aquí sin activar.</p>
+          <p className="tenue">Cada persona crea su cuenta desde la pantalla de entrada y aparece aquí sin activar. Actívala solo si la conoces.</p>
           <div className="tabla"><table>
             <thead><tr><th>Nombre</th><th>Rol</th><th>Estado</th><th><span className="oculto">Acciones</span></th></tr></thead>
             <tbody>{usuarios.datos?.map((u) => (
@@ -58,7 +60,11 @@ export default function Admin() {
                 <td>{nombre(u.nombre, `Nombre de ${u.nombre}`, (v) => usuario(u, { nombre: v }))}</td>
                 <td><select aria-label={`Rol de ${u.nombre}`} disabled={ocupado || u.id === yo.id} value={u.rol} onChange={(e) => usuario(u, { rol: e.target.value as Perfil['rol'] })}><option value="empleado">Empleado</option><option value="admin">Administrador</option></select></td>
                 <td>{u.activo ? 'Activo' : <span className="ambar">Sin activar</span>}</td>
-                <td className="num">{u.id === yo.id ? <span className="tenue">Tu cuenta</span> : <button className="enlace" disabled={ocupado} onClick={() => usuario(u, { activo: !u.activo })}>{u.activo ? 'Desactivar' : 'Activar'}</button>}</td>
+                <td className="num">{u.id === yo.id ? <span className="tenue">Tu cuenta</span> : <span className="varios">
+                  {u.activo && <button className="enlace" disabled={ocupado} aria-label={`Generar nueva contraseña para ${u.nombre}`} onClick={() => setClave(u)}>Generar nueva contraseña</button>}
+                  <button className="enlace" disabled={ocupado} onClick={() => usuario(u, { activo: !u.activo })}>{u.activo ? 'Desactivar' : 'Activar'}</button>
+                  {!u.activo && <button className="enlace" disabled={ocupado} aria-label={`Eliminar a ${u.nombre}`} onClick={() => { if (window.confirm(`¿Eliminar la cuenta de ${u.nombre}?`)) void correr(() => eliminarCuenta(u.id), usuarios.recargar); }}>Eliminar</button>}
+                </span>}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -83,6 +89,7 @@ export default function Admin() {
         </div>
         <Avisos />
       </section>
+      {clave && <GenerarClave titulo={`Contraseña de ${clave.nombre}`} id={clave.id} cerrar={() => setClave(null)} />}
       {editando && (
         <DatosCategoria categoria={editando} ocupado={ocupado} error={error} cerrar={() => setEditando(null)}
           guardar={async (campos) => { if (await correr(() => cambiarCategoria(editando.id, { campos }), categorias.recargar)) setEditando(null); }} />
